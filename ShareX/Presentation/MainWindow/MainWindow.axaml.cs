@@ -263,8 +263,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         CloseActiveContextMenu();
 
-        System.Drawing.Point cursorPosition = CaptureHelpers.GetCursorPosition();
-        PixelPoint anchorPosition = new(cursorPosition.X, cursorPosition.Y);
+        PixelPoint anchorPosition = GetTrayMenuAnchorPosition();
         Window anchor = CreateTrayMenuAnchor(anchorPosition);
         _trayMenuAnchor = anchor;
         anchor.Deactivated += OnTrayMenuAnchorDeactivated;
@@ -274,6 +273,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         ContextMenu menu = BuildContextMenu(_trayMenuBuilder.BuildTrayMenu());
         menu.Closed += OnTrayMenuClosed;
+
+        // Avalonia picks the menu's monitor from the point the menu hangs off, which is normally the anchor's bottom edge.
+        // Windows makes the anchor window 32x39 px rather than 1x1, so that edge can be on the monitor below.
+        // An empty placement rectangle pins the point to the anchor position itself.
+        menu.PlacementRect = default(Rect);
 
         try
         {
@@ -361,6 +365,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 anchor.Close();
             }
         }
+    }
+
+    // The tray icon sits in the taskbar, outside the working area. With another monitor past that edge of the screen,
+    // a menu anchored at the raw cursor position could open on that monitor instead of next to the tray icon.
+    private PixelPoint GetTrayMenuAnchorPosition()
+    {
+        System.Drawing.Point cursorPosition = CaptureHelpers.GetCursorPosition();
+        PixelPoint position = new(cursorPosition.X, cursorPosition.Y);
+        Avalonia.Platform.Screen? screen = Screens.ScreenFromPoint(position) ?? Screens.Primary;
+
+        if (screen == null)
+        {
+            return position;
+        }
+
+        PixelRect area = screen.WorkingArea.Width > 0 && screen.WorkingArea.Height > 0 ? screen.WorkingArea : screen.Bounds;
+
+        return new PixelPoint(
+            Math.Clamp(position.X, area.X, area.Right - 1),
+            Math.Clamp(position.Y, area.Y, area.Bottom - 1));
     }
 
     private static Window CreateTrayMenuAnchor(PixelPoint position) => new()
