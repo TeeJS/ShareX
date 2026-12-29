@@ -32,9 +32,12 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using ShareX.AvaloniaUI.Theming;
+using ShareX.AvaloniaUI.Windows;
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.Tools.Controls;
 using SkiaSharp;
+using System.Threading.Tasks;
 using DrawingPoint = System.Drawing.Point;
 using DrawingRectangle = System.Drawing.Rectangle;
 
@@ -74,13 +77,18 @@ public partial class ClassicRulerWindow : Window
         _screenshotImage = this.FindControl<Image>("ScreenshotImage")!;
         _overlay.CloseRequested += (_, _) => Close();
 
-        CaptureScreen();
 
         Opened += OnOpened;
     }
 
-    private void CaptureScreen()
+    /// <summary>Captures before showing the overlay, including when the platform needs an asynchronous permission prompt.</summary>
+    public async Task ShowClassicRulerAsync(CancellationToken cancellationToken = default)
     {
+        if (_closed)
+        {
+            return;
+        }
+
         IReadOnlyList<Screen> screens = Screens.All;
         if (screens.Count == 0)
         {
@@ -93,7 +101,13 @@ public partial class ClassicRulerWindow : Window
         int bottom = screens.Max(screen => screen.Bounds.Bottom);
         _screenBounds = new PixelRect(left, top, right - left, bottom - top);
 
-        using (SKBitmap capture = WindowsImageInterop.Capture(new DrawingRectangle(left, top, _screenBounds.Width, _screenBounds.Height)))
+        ScreenCaptureResult result = await CaptureScreenAsync(PlatformServices.Current.ScreenCapture, _screenBounds, cancellationToken);
+        if (_closed)
+        {
+            return;
+        }
+
+        using (SKBitmap capture = PlatformImageConverter.ToSKBitmap(result))
         {
             _screenshot = BitmapConversionHelpers.ToAvaloniBitmap(capture);
         }
@@ -109,9 +123,30 @@ public partial class ClassicRulerWindow : Window
 
         // Set the position once while the window is still small, so Windows picks the DPI of the monitor at
         // the desktop origin. Moving it again after it spans several monitors can change Avalonia's scale.
-        double scaling = Screens.ScreenFromPoint(_screenBounds.Position)?.Scaling ?? screens[0].Scaling;
+        double scaling = WindowScaling.GetPositionScaling(Screens.ScreenFromPoint(_screenBounds.Position)?.Scaling ?? screens[0].Scaling);
         Position = _screenBounds.Position;
         ApplyPixelSize(scaling);
+        Show();
+    }
+
+    internal static async Task<ScreenCaptureResult> CaptureScreenAsync(
+        IScreenCaptureService screenCapture, PixelRect bounds, CancellationToken cancellationToken)
+    {
+        FeatureSupport support = screenCapture.Support;
+        if (!support.IsSupported)
+        {
+            throw new PlatformNotSupportedException(support.Reason);
+        }
+
+        return await screenCapture.CaptureAsync(
+            ScreenCaptureRequest.ForRegion(new PlatformRectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height)),
+            cancellationToken);
+    }
+
+    internal static (double Width, double Height, double PositionScaling) CalculateOverlayLayout(PixelRect bounds, double renderScaling)
+    {
+        double positionScaling = WindowScaling.GetPositionScaling(renderScaling);
+        return (bounds.Width / positionScaling, bounds.Height / positionScaling, positionScaling);
     }
 
     private async void OnOpened(object? sender, EventArgs e)
@@ -122,8 +157,9 @@ public partial class ClassicRulerWindow : Window
             return;
         }
 
-        double scaling = GetRenderScaling();
-        ApplyPixelSize(scaling);
+        (double width, double height, double scaling) = CalculateOverlayLayout(_screenBounds, GetRenderScaling());
+        Width = width;
+        Height = height;
         Helpers.EnsureWindowPosition(this, _screenBounds.X, _screenBounds.Y);
         _pixelTransform.LayoutTransform = new ScaleTransform(1 / scaling, 1 / scaling);
         _overlay.HudScale = scaling;

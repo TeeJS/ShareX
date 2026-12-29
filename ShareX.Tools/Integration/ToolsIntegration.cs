@@ -26,6 +26,7 @@
 using Avalonia.Threading;
 using ShareX.AvaloniaUI.Integration;
 using ShareX.AvaloniaUI.Windows;
+using ShareX.Platform;
 
 namespace ShareX.Tools.Integration;
 
@@ -232,12 +233,48 @@ public static class ToolsIntegration
 
     public static void ShowRulerWindow()
     {
-        Show(() => new RulerWindow());
+        AvaloniaBootstrapper.EnsureInitialized();
+        Dispatcher.UIThread.Post(async () =>
+        {
+            RulerWindow window = new();
+            try
+            {
+                await window.ShowRulerAsync();
+            }
+            catch (OperationCanceledException)
+            {
+                window.Close();
+            }
+            catch (Exception exception)
+            {
+                window.Close();
+                ShareX.AvaloniaUI.MessageBox.Show(exception.Message, Localization.Strings.RulerWindow_ShareX_Ruler,
+                    ShareX.AvaloniaUI.MessageBoxButtons.OK, ShareX.AvaloniaUI.MessageBoxIcon.Error);
+            }
+        });
     }
 
     public static void ShowClassicRulerWindow(ClassicRulerOptions options)
     {
-        Show(() => new ClassicRulerWindow(options));
+        AvaloniaBootstrapper.EnsureInitialized();
+        Dispatcher.UIThread.Post(async () =>
+        {
+            ClassicRulerWindow window = new(options);
+            try
+            {
+                await window.ShowClassicRulerAsync();
+            }
+            catch (OperationCanceledException)
+            {
+                window.Close();
+            }
+            catch (Exception exception)
+            {
+                window.Close();
+                ShareX.AvaloniaUI.MessageBox.Show(exception.Message, Localization.Strings.ClassicRulerWindow_Title,
+                    ShareX.AvaloniaUI.MessageBoxButtons.OK, ShareX.AvaloniaUI.MessageBoxIcon.Error);
+            }
+        });
     }
 
     public static void ShowMouseHighlighterWindow(MouseHighlighterOptions options, Action? settingsChanged = null)
@@ -246,9 +283,9 @@ public static class ToolsIntegration
     }
 
     public static void ShowVideoConverterWindow(VideoConverterOptions options, VideoConversionHandler handler,
-        string? inputFilePath = null)
+        string? inputFilePath = null, Func<FeatureSupport>? getSupport = null)
     {
-        Show(() => new VideoConverterWindow(options, handler, inputFilePath));
+        Show(() => new VideoConverterWindow(options, handler, inputFilePath, getSupport));
     }
 
     public static void ShowVideoPlayerWindow(string? inputFilePath = null)

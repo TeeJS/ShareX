@@ -30,6 +30,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using ShareX.AvaloniaUI.Theming;
+using ShareX.AvaloniaUI.Windows;
 using ShareX.HelpersLib;
 
 namespace ShareX.Tools;
@@ -49,18 +50,16 @@ public partial class MonitorTestWindow : Window
 
     private void OnOpened(object? sender, EventArgs e)
     {
-        Screen? screen = null;
-        if (NativeMethods.GetCursorPos(out POINT cursorPosition))
-        {
-            screen = Screens.ScreenFromPoint(new PixelPoint(cursorPosition.X, cursorPosition.Y));
-        }
+        System.Drawing.Point cursorPosition = CaptureHelpers.GetCursorPosition();
+        Screen? screen = Screens.ScreenFromPoint(new PixelPoint(cursorPosition.X, cursorPosition.Y));
         screen ??= Screens.Primary;
 
         if (screen != null)
         {
+            double positionScaling = WindowScaling.GetPositionScaling(screen.Scaling);
             Position = screen.Bounds.Position;
-            Width = screen.Bounds.Width / screen.Scaling;
-            Height = screen.Bounds.Height / screen.Scaling;
+            Width = screen.Bounds.Width / positionScaling;
+            Height = screen.Bounds.Height / positionScaling;
         }
 
         Activate();

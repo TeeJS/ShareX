@@ -23,6 +23,7 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.AvaloniaUI.Windows;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -45,9 +46,10 @@ public partial class InspectWindowPickerOverlay : Window
 
     public InspectWindowPickerOverlay(Screen screen, bool selectTopLevelWindow) : this()
     {
+        double positionScaling = WindowScaling.GetPositionScaling(screen.Scaling);
         Position = screen.Bounds.Position;
-        Width = screen.Bounds.Width / screen.Scaling;
-        Height = screen.Bounds.Height / screen.Scaling;
+        Width = screen.Bounds.Width / positionScaling;
+        Height = screen.Bounds.Height / positionScaling;
         Cursor = new Cursor(StandardCursorType.Cross);
 
         TextBlock? instruction = this.FindControl<TextBlock>("InstructionText");
@@ -79,8 +81,8 @@ public partial class InspectWindowPickerOverlay : Window
 
         Point position = e.GetPosition(this);
         PixelPoint screenPoint = new(
-            Position.X + (int)Math.Round(position.X * RenderScaling),
-            Position.Y + (int)Math.Round(position.Y * RenderScaling));
+            Position.X + (int)Math.Round(position.X * WindowScaling.GetPositionScaling(RenderScaling)),
+            Position.Y + (int)Math.Round(position.Y * WindowScaling.GetPositionScaling(RenderScaling)));
         TargetPicked?.Invoke(this, screenPoint);
         e.Handled = true;
     }

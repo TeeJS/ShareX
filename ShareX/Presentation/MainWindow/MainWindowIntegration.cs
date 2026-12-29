@@ -40,20 +40,39 @@ public static class MainWindowIntegration
     private static MainWindow? _window;
     private static ITrayIconService? _trayIconService;
     private static bool _isVisible;
+    private static bool _isTemporarilyHidden;
 
     public static bool IsInitialized => _window != null;
     public static bool IsVisible => _isVisible;
+    public static bool IsTemporarilyHidden => _isTemporarilyHidden;
     internal static IntPtr WindowHandle => _window?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
     internal static MainWindow? Instance => _window;
     internal static ITrayIconService TrayIconService => _trayIconService ??
         throw new InvalidOperationException("The main window integration is not initialized.");
 
+    internal static void Prepare(ITrayIconService trayIconService)
+    {
+        RunOnUiThread(() =>
+        {
+            if (_trayIconService != null) _trayIconService.RightButtonUp -= ActivateWelcome;
+            _trayIconService = trayIconService;
+            if (_window == null) _trayIconService.RightButtonUp += ActivateWelcome;
+        });
+    }
+
+    private static void ActivateWelcome() => RunOnUiThread(() =>
+    {
+        if (!ApplicationLifecycle.IsClosing) StartScreenWindow.ActivateCurrent();
+    });
+
     internal static void Initialize(ITrayIconService trayIconService, bool show)
     {
         RunOnUiThread(() =>
         {
+            if (ApplicationLifecycle.IsClosing) return;
             if (_window == null)
             {
+                if (_trayIconService != null) _trayIconService.RightButtonUp -= ActivateWelcome;
                 _trayIconService = trayIconService;
                 MainWindow window = new MainWindow(trayIconService);
                 _window = window;
@@ -88,6 +107,9 @@ public static class MainWindowIntegration
     {
         RunOnUiThread(() =>
         {
+            if (ApplicationLifecycle.IsClosing) return;
+            _isTemporarilyHidden = false;
+            if (_window == null) StartScreenWindow.ActivateCurrent();
             _window?.ShowAndActivate();
             _isVisible = _window?.IsVisible == true;
         });
@@ -95,8 +117,14 @@ public static class MainWindowIntegration
 
     public static void Hide()
     {
+        Hide(temporary: false);
+    }
+
+    public static void Hide(bool temporary)
+    {
         RunOnUiThread(() =>
         {
+            _isTemporarilyHidden = temporary;
             _window?.HideToTray();
             _isVisible = false;
         });
@@ -106,8 +134,11 @@ public static class MainWindowIntegration
     {
         RunOnUiThread(() =>
         {
+            if (_trayIconService != null) _trayIconService.RightButtonUp -= ActivateWelcome;
+            StartScreenWindow.CloseCurrent();
             _window?.CloseFromHost();
             _isVisible = false;
+            _isTemporarilyHidden = false;
         });
     }
 
@@ -231,7 +262,14 @@ public static class MainWindowIntegration
             }));
     }
 
-    internal static void ReportVisibility(bool visible) => _isVisible = visible;
+    internal static void ReportVisibility(bool visible)
+    {
+        _isVisible = visible;
+        if (visible)
+        {
+            _isTemporarilyHidden = false;
+        }
+    }
 
     private static void RunOnUiThread(Action action)
     {
