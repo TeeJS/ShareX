@@ -77,6 +77,7 @@ jobs:
           }
 
       - name: Build
+        id: compile
         run: dotnet build --no-restore --configuration "${{ matrix.configuration }}" -p:Platform="${{ matrix.platform }}" --self-contained true /m "${{ env.SOLUTION_FILE_PATH }}"
 
       - name: Publish
@@ -131,16 +132,21 @@ jobs:
           path: Output\ShareX-${{ env.APP_VERSION }}-portable-${{ env.PLATFORM }}.zip
 
       - name: Test platform layer
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: dotnet test ShareX.Platform.Tests/ShareX.Platform.Tests.csproj --configuration Release --logger "console;verbosity=normal"
 
       - name: Test editor graphics
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: dotnet test ShareX.ImageEditor.Tests/ShareX.ImageEditor.Tests.csproj --configuration Release --logger "console;verbosity=normal"
 
       - name: Test tool UI
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: dotnet test ShareX.Tools.Tests/ShareX.Tools.Tests.csproj --configuration Release -p:Platform=x64 --logger "console;verbosity=normal"
 
       - name: Test history storage
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: dotnet test ShareX.HistoryLib.Tests/ShareX.HistoryLib.Tests.csproj --configuration Release -p:Platform=x64 --logger "console;verbosity=normal"
 
       - name: Test image effects
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: dotnet test ShareX.ImageEffectsLib.Tests/ShareX.ImageEffectsLib.Tests.csproj --configuration Release -p:Platform=x64 --logger "console;verbosity=normal"
